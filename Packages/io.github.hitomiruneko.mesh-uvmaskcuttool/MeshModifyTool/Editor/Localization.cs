@@ -92,9 +92,9 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
             },
             ["window_description"] = new Dictionary<Language, string>
             {
-                [Language.Japanese] = "Unity上でアバターのメッシュ分割・マテリアルスロット分離・UV編集・マスク生成ができるツールです",
-                [Language.English] = "Unity tool for avatar mesh cutting, material slot splitting, interactive UV editing & UV mask generation",
-                [Language.Chinese] = "在 Unity 内即可完成 Avatar 网格切割、材质槽分离、交互式 UV 编辑与 UV 蒙版生成的工具"
+                [Language.Japanese] = "Unity上でアバターや衣装・小物などのメッシュ分割・マテリアルスロット分離・UV編集・マスク生成ができるツールです",
+                [Language.English] = "Unity tool for avatar, outfit & 3D mesh cutting, material slot splitting, interactive UV editing & UV mask generation",
+                [Language.Chinese] = "在 Unity 内即可完成 Avatar、服装与 3D 物件网格切割、材质槽分离、交互式 UV 编辑与 UV 蒙版生成的工具"
             },
 
             // ===== セクション =====
@@ -1045,6 +1045,92 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
                 [Language.Japanese] = "アバター: {0}",
                 [Language.English] = "Avatar: {0}",
                 [Language.Chinese] = "Avatar：{0}"
+            },
+
+            // ===== 非アバター・任意オブジェクト対応 =====
+            ["target_label"] = new Dictionary<Language, string>
+            {
+                [Language.Japanese] = "対象: {0}",
+                [Language.English] = "Target: {0}",
+                [Language.Chinese] = "对象：{0}"
+            },
+            ["scene_targets_description"] = new Dictionary<Language, string>
+            {
+                [Language.Japanese] = "シーン内のアバター・衣装・小物・メッシュオブジェクトを選択して編集を開始できます",
+                [Language.English] = "Select any Avatar, outfit, prop, or mesh object in the scene to start editing",
+                [Language.Chinese] = "选择场景中的 Avatar、衣服、单独物件或任意网格对象即可开始编辑"
+            },
+            ["btn_use_selected"] = new Dictionary<Language, string>
+            {
+                [Language.Japanese] = "選択中を取得",
+                [Language.English] = "Use Selected",
+                [Language.Chinese] = "使用当前选中"
+            },
+            ["scene_target_search"] = new Dictionary<Language, string>
+            {
+                [Language.Japanese] = "シーン内オブジェクトを検索...",
+                [Language.English] = "Search scene objects...",
+                [Language.Chinese] = "搜索场景对象..."
+            },
+            ["opt_include_inactive"] = new Dictionary<Language, string>
+            {
+                [Language.Japanese] = "非アクティブを含む",
+                [Language.English] = "Include Inactive",
+                [Language.Chinese] = "包含未激活对象"
+            },
+            ["badge_avatar"] = new Dictionary<Language, string>
+            {
+                [Language.Japanese] = "Avatar",
+                [Language.English] = "Avatar",
+                [Language.Chinese] = "Avatar"
+            },
+            ["badge_inactive"] = new Dictionary<Language, string>
+            {
+                [Language.Japanese] = "非アクティブ",
+                [Language.English] = "Inactive",
+                [Language.Chinese] = "未激活"
+            },
+            ["scene_target_mesh_count"] = new Dictionary<Language, string>
+            {
+                [Language.Japanese] = "{0} メッシュ",
+                [Language.English] = "{0} mesh(es)",
+                [Language.Chinese] = "{0} 网格"
+            },
+            ["scene_targets_empty"] = new Dictionary<Language, string>
+            {
+                [Language.Japanese] = "編集可能なメッシュを持つオブジェクトがシーン内に見つかりません",
+                [Language.English] = "No objects with editable meshes found in the scene",
+                [Language.Chinese] = "场景中未找到包含可编辑网格的对象"
+            },
+            ["msg_no_target_selected"] = new Dictionary<Language, string>
+            {
+                [Language.Japanese] = "編集対象の GameObject を指定してください。",
+                [Language.English] = "Please select a target GameObject first.",
+                [Language.Chinese] = "请先指定要编辑的 GameObject。"
+            },
+            ["msg_scene_object_required"] = new Dictionary<Language, string>
+            {
+                [Language.Japanese] = "Project 内のアセット（Prefab / FBX 等）は直接編集できません。\n先にシーン（Hierarchy）に配置してから選択してください。",
+                [Language.English] = "Project assets (Prefabs / FBX) cannot be edited directly.\nPlease place the object in the Scene (Hierarchy) first.",
+                [Language.Chinese] = "无法直接编辑 Project 中的资产（Prefab / FBX 等）。\n请先将其拖入场景（Hierarchy）后再选择。"
+            },
+            ["msg_no_editable_mesh"] = new Dictionary<Language, string>
+            {
+                [Language.Japanese] = "選択したオブジェクト（およびその子）に編集可能な SkinnedMeshRenderer / MeshRenderer が見つかりませんでした。",
+                [Language.English] = "No editable SkinnedMeshRenderer or MeshRenderer with a valid mesh was found on the selected object or its children.",
+                [Language.Chinese] = "所选对象及其子级中未找到包含有效网格的 SkinnedMeshRenderer 或 MeshRenderer。"
+            },
+            ["msg_target_inactive_warning"] = new Dictionary<Language, string>
+            {
+                [Language.Japanese] = "このメッシュの親オブジェクトが非アクティブのため、Sceneビュー上で選択できません。",
+                [Language.English] = "A parent of this mesh is inactive, so it cannot be picked in the Scene view.",
+                [Language.Chinese] = "当前网格的父级处于未激活状态，无法在 Scene 视图中直接点击选择。"
+            },
+            ["btn_activate_hierarchy"] = new Dictionary<Language, string>
+            {
+                [Language.Japanese] = "階層をアクティブにする",
+                [Language.English] = "Activate Hierarchy",
+                [Language.Chinese] = "激活对应层级"
             }
         };
 

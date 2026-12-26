@@ -139,11 +139,15 @@ namespace HitomiRuneko.MeshUVMaskCutTool.Core
             else if (rend is MeshRenderer)
             {
                 // メッシュのセットアップ
-                var mesh = rend.GetComponent<MeshFilter>() as MeshFilter;
-                var originMesh = mesh.sharedMesh;
-                name = mesh.sharedMesh.name;
+                var mesh = rend.GetComponent<MeshFilter>();
+                var originMesh = mesh != null ? mesh.sharedMesh : null;
+                if (originMesh == null)
+                {
+                    throw new NullReferenceException("Missing Mesh");
+                }
+                name = originMesh.name;
                 rendBone = rend.transform;
-                AddMesh(mesh.sharedMesh, rend.sharedMaterials, null, rend.transform);
+                AddMesh(originMesh, rend.sharedMaterials, null, rend.transform);
                 rootBone = rend.transform;
                 Create(originMesh);
             }
@@ -2304,16 +2308,16 @@ namespace HitomiRuneko.MeshUVMaskCutTool.Core
         /// <param name="name"></param>
         /// <param name="collider"></param>
         /// <returns></returns>
-        public GameObject ToMesh(string name = "CreateMesh", Transform parent = null, bool collider = false)
+        public GameObject ToMesh(string name = "CreateMesh", Transform parent = null, bool collider = false, bool forceCreateMesh = false, bool allowNullParent = false)
         {
             var m = new GameObject(name);
             var mf = m.AddComponent<MeshFilter>();
-            m.transform.SetParent(parent ?? rendBone);
+            Transform targetParent = allowNullParent ? parent : (parent ?? rendBone);
+            m.transform.SetParent(targetParent);
             m.transform.localPosition = Vector3.zero;
             m.transform.localRotation = Quaternion.identity;
-            ;
             m.transform.localScale = Vector3.one;
-            mf.sharedMesh = parent ? Create(false) : GetMesh();
+            mf.sharedMesh = (parent != null || forceCreateMesh) ? Create(false) : GetMesh();
             
             // ボーンウェイトをクリア（MeshRendererにはボーンウェイトは不要）
             if (mf.sharedMesh != null)
@@ -2328,7 +2332,7 @@ namespace HitomiRuneko.MeshUVMaskCutTool.Core
             }
 
             var mr = m.AddComponent<MeshRenderer>();
-            mr.materials = materials.ToArray();
+            mr.sharedMaterials = materials.ToArray();
 
             return m;
         }
@@ -2338,11 +2342,12 @@ namespace HitomiRuneko.MeshUVMaskCutTool.Core
         /// </summary>
         /// <param name="name"></param>
         /// <returns></returns>
-        public GameObject ToSkinMesh(string name = "CreateMesh", Transform parent = null)
+        public GameObject ToSkinMesh(string name = "CreateMesh", Transform parent = null, bool forceCreateMesh = false, bool allowNullParent = false)
         {
             var m = new GameObject(name);
             var sm = m.AddComponent<SkinnedMeshRenderer>();
-            m.transform.SetParent(parent ?? rendBone);
+            Transform targetParent = allowNullParent ? parent : (parent ?? rendBone);
+            m.transform.SetParent(targetParent);
             m.transform.localPosition = Vector3.zero;
             m.transform.localRotation = Quaternion.identity;
             
@@ -2353,7 +2358,7 @@ namespace HitomiRuneko.MeshUVMaskCutTool.Core
                 copiedBones.transform.SetParent(m.transform.parent, true);
             }
             
-            sm.sharedMesh = parent ? Create(false) : GetMesh();
+            sm.sharedMesh = (parent != null || forceCreateMesh) ? Create(false) : GetMesh();
             sm.bones = bones.ToArray();
             sm.rootBone = rootBone;
 
@@ -3404,15 +3409,15 @@ namespace HitomiRuneko.MeshUVMaskCutTool.Core
 
         public static Mesh GetMesh(this Renderer rend)
         {
-            if (rend.GetType() == typeof(SkinnedMeshRenderer))
+            if (rend == null) return null;
+            if (rend is SkinnedMeshRenderer skinMesh)
             {
-                var mesh = rend as SkinnedMeshRenderer;
-                return mesh.sharedMesh;
+                return skinMesh.sharedMesh;
             }
-            else if (rend.GetType() == typeof(MeshRenderer))
+            else if (rend is MeshRenderer)
             {
-                var mesh = rend.GetComponent<MeshFilter>() as MeshFilter;
-                return mesh.sharedMesh;
+                var meshFilter = rend.GetComponent<MeshFilter>();
+                return meshFilter != null ? meshFilter.sharedMesh : null;
             }
 
             return null;
@@ -3421,15 +3426,17 @@ namespace HitomiRuneko.MeshUVMaskCutTool.Core
         public static void SetMesh(this Renderer rend, Mesh mesh)
         {
             if (rend == null) return;
-            if (rend.GetType() == typeof(SkinnedMeshRenderer))
+            if (rend is SkinnedMeshRenderer skinMesh)
             {
-                var m = rend as SkinnedMeshRenderer;
-                m.sharedMesh = mesh;
+                skinMesh.sharedMesh = mesh;
             }
-            else if (rend.GetType() == typeof(MeshRenderer))
+            else if (rend is MeshRenderer)
             {
-                var m = rend.GetComponent<MeshFilter>() as MeshFilter;
-                m.sharedMesh = mesh;
+                var meshFilter = rend.GetComponent<MeshFilter>();
+                if (meshFilter != null)
+                {
+                    meshFilter.sharedMesh = mesh;
+                }
             }
         }
 

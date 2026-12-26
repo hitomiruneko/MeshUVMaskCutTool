@@ -38,21 +38,107 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Core
             set => normalOffset = value;
         }
         
+        private static void GetSourceMeshInfo(MeshCreater sourceMeshCreater, out string meshName,
+            out string sourceDirectory, out SkinnedMeshRenderer sourceSmr)
+        {
+            meshName = !string.IsNullOrEmpty(sourceMeshCreater.name) ? sourceMeshCreater.name : "Mesh";
+            sourceDirectory = null;
+            sourceSmr = null;
+
+            if (sourceMeshCreater.RendBone == null) return;
+
+            sourceSmr = sourceMeshCreater.RendBone.GetComponent<SkinnedMeshRenderer>();
+            if (sourceSmr != null && sourceSmr.sharedMesh != null)
+            {
+                meshName = sourceSmr.sharedMesh.name;
+                var smrMeshPath = AssetDatabase.GetAssetPath(sourceSmr.sharedMesh);
+                sourceDirectory = !string.IsNullOrEmpty(smrMeshPath) ? Path.GetDirectoryName(smrMeshPath) : null;
+                return;
+            }
+
+            var sourceMf = sourceMeshCreater.RendBone.GetComponent<MeshFilter>();
+            if (sourceMf != null && sourceMf.sharedMesh != null)
+            {
+                meshName = sourceMf.sharedMesh.name;
+                var mfMeshPath = AssetDatabase.GetAssetPath(sourceMf.sharedMesh);
+                sourceDirectory = !string.IsNullOrEmpty(mfMeshPath) ? Path.GetDirectoryName(mfMeshPath) : null;
+            }
+        }
+
+        /// <summary>
+        /// 新規一時メッシュの配置先親とローカルTransformを決定する。
+        /// ・単独オブジェクト（編集ルート == Renderer自身）の場合は兄弟として配置し、元オブジェクト非表示に巻き込まれないようにする
+        /// ・MeshRenderer / ボーン無しSkinnedMeshRenderer は元Rendererの親とローカルTRSを維持する
+        /// ・ボーン付きSkinnedMeshRenderer は従来どおり targetRoot 直下にゼロTRSで配置する
+        /// </summary>
+        private static Transform ResolveSpawnParentAndTransform(
+            Transform sourceTransform,
+            GameObject targetRoot,
+            bool preserveSourceLocalTransform,
+            out Vector3 localPos,
+            out Quaternion localRot,
+            out Vector3 localScale)
+        {
+            Transform parent;
+            if (sourceTransform != null && targetRoot != null && sourceTransform == targetRoot.transform)
+            {
+                parent = sourceTransform.parent;
+            }
+            else if (preserveSourceLocalTransform && sourceTransform != null)
+            {
+                parent = sourceTransform.parent;
+            }
+            else
+            {
+                parent = targetRoot != null
+                    ? targetRoot.transform
+                    : (sourceTransform != null ? sourceTransform.parent : null);
+            }
+
+            if (preserveSourceLocalTransform && sourceTransform != null)
+            {
+                localPos = sourceTransform.localPosition;
+                localRot = sourceTransform.localRotation;
+                localScale = sourceTransform.localScale;
+            }
+            else
+            {
+                localPos = Vector3.zero;
+                localRot = Quaternion.identity;
+                localScale = Vector3.one;
+            }
+
+            return parent;
+        }
+
         /// <summary>
         /// 選択された頂点から新しいメッシュを作成
         /// </summary>
         public GameObject CreateMeshFromSelection(MeshCreater sourceMeshCreater, List<int> selectedVertices, 
             GameObject avatar, string suffix, MeshCreationOptions options = null)
         {
-            if (sourceMeshCreater == null || selectedVertices.Count == 0) return null;
+            if (sourceMeshCreater == null || selectedVertices == null || selectedVertices.Count == 0) return null;
             
             if (options == null)
             {
                 options = new MeshCreationOptions();
             }
+
+            GetSourceMeshInfo(sourceMeshCreater, out string originalMeshName, out string sourceDirectory, out SkinnedMeshRenderer sourceSmr);
+            bool outputAsMeshRenderer = options.RemoveBoneWeights || sourceSmr == null;
+            bool copyUsedBonesOnly = !outputAsMeshRenderer && options.CopyUsedBonesOnly;
+
+            var effectiveOptions = new MeshCreationOptions
+            {
+                Inverse = options.Inverse,
+                RemoveBoneWeights = outputAsMeshRenderer,
+                CopyUsedBonesOnly = copyUsedBonesOnly,
+                ExcludeParentBones = options.ExcludeParentBones,
+                RootAdjustment = options.RootAdjustment
+            };
             
             // 選択された頂点からメッシュを作成
-            var newMeshCreater = sourceMeshCreater.CreateFromSelectedVertices(selectedVertices, options);
+            var newMeshCreater = sourceMeshCreater.CreateFromSelectedVertices(selectedVertices, effectiveOptions);
             
             // 頂点をノーマル方向にオフセット
             if (Math.Abs(normalOffset) > 0.0001f)
@@ -67,38 +153,51 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Core
                 newMeshCreater.TransformMesh(vertices);
             }
             
-            // GameObjectを作成
-            var originalMeshName = sourceMeshCreater.RendBone.GetComponent<SkinnedMeshRenderer>().sharedMesh.name;
+            bool preserveLocalTrs = sourceSmr == null || sourceSmr.bones == null || sourceSmr.bones.Length == 0;
+            Transform spawnParent = ResolveSpawnParentAndTransform(
+                sourceMeshCreater.RendBone, avatar, preserveLocalTrs,
+                out Vector3 localPos, out Quaternion localRot, out Vector3 localScale);
+
             GameObject newObj;
             GameObject parentObj = null;
             
             // copyUsedBonesOnlyの場合は、親となる空オブジェクトを作成
-            if (options.CopyUsedBonesOnly && !options.RemoveBoneWeights)
+            if (copyUsedBonesOnly)
             {
                 parentObj = new GameObject($"{originalMeshName}_Container_Temp");
-                parentObj.transform.SetParent(avatar.transform);
+                parentObj.transform.SetParent(spawnParent);
                 parentObj.transform.localPosition = Vector3.zero;
                 parentObj.transform.localRotation = Quaternion.identity;
                 parentObj.transform.localScale = Vector3.one;
             }
             
-            if (options.RemoveBoneWeights)
+            Transform targetParent = parentObj != null ? parentObj.transform : spawnParent;
+            if (outputAsMeshRenderer)
             {
-                // ボーンウェイトなしの場合はMeshRendererとして作成
-                newObj = newMeshCreater.ToMesh($"{originalMeshName}{suffix}", parentObj != null ? parentObj.transform : avatar.transform);
+                // ボーンウェイトなし、または元がMeshRendererの場合はMeshRendererとして作成
+                newObj = newMeshCreater.ToMesh($"{originalMeshName}{suffix}", targetParent, false, true, true);
             }
             else
             {
                 // 通常はSkinnedMeshRendererとして作成
-                newObj = newMeshCreater.ToSkinMesh($"{originalMeshName}{suffix}", parentObj != null ? parentObj.transform : avatar.transform);
+                newObj = newMeshCreater.ToSkinMesh($"{originalMeshName}{suffix}", targetParent, true, true);
             }
             
-            newObj.transform.localPosition = Vector3.zero;
-            newObj.transform.localRotation = Quaternion.identity;
-            newObj.transform.localScale = Vector3.one;
+            if (parentObj == null)
+            {
+                newObj.transform.localPosition = localPos;
+                newObj.transform.localRotation = localRot;
+                newObj.transform.localScale = localScale;
+            }
+            else
+            {
+                newObj.transform.localPosition = Vector3.zero;
+                newObj.transform.localRotation = Quaternion.identity;
+                newObj.transform.localScale = Vector3.one;
+            }
             
             // メッシュを一時アセットとして管理
-            if (options.RemoveBoneWeights)
+            if (outputAsMeshRenderer)
             {
                 // MeshRendererの場合
                 var meshFilter = newObj.GetComponent<MeshFilter>();
@@ -109,16 +208,12 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Core
                     tempMesh.name = EditorUtils.EnsureSuffix(newObj.name);
                     meshFilter.sharedMesh = tempMesh;
                     
-                    // 元のメッシュのパスを取得
-                    string sourceDirectory = Path.GetDirectoryName(
-                        AssetDatabase.GetAssetPath(sourceMeshCreater.RendBone.GetComponent<SkinnedMeshRenderer>()
-                            .sharedMesh));
                     // parentObjがある場合はそれを登録、なければnewObjを登録
                     assetManager.AddTemporaryMesh(tempMesh, parentObj != null ? parentObj : newObj, sourceDirectory);
                 }
                 
                 // マテリアルを複製して適用
-                if (meshRenderer != null && meshRenderer.sharedMaterials.Length > 0)
+                if (meshRenderer != null && meshRenderer.sharedMaterials.Length > 0 && meshRenderer.sharedMaterials[0] != null)
                 {
                     var newMaterial = materialDuplicator.DuplicateMaterial(meshRenderer.sharedMaterials[0]);
                     materialDuplicator.ApplyMaterialToMesh(newObj, newMaterial);
@@ -134,20 +229,19 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Core
                     tempMesh.name = EditorUtils.EnsureSuffix(newObj.name);
                     renderer.sharedMesh = tempMesh;
                     
-                    // 元のメッシュのパスを取得
-                    string sourceDirectory = Path.GetDirectoryName(
-                        AssetDatabase.GetAssetPath(sourceMeshCreater.RendBone.GetComponent<SkinnedMeshRenderer>()
-                            .sharedMesh));
                     // parentObjがある場合はそれを登録、なければnewObjを登録
                     assetManager.AddTemporaryMesh(tempMesh, parentObj != null ? parentObj : newObj, sourceDirectory);
                 }
                 
                 // BlendShapeの値をコピー
-                CopyBlendShapeWeights(sourceMeshCreater.RendBone.GetComponent<SkinnedMeshRenderer>(), renderer);
+                CopyBlendShapeWeights(sourceSmr, renderer);
                 
                 // マテリアルを複製して適用
-                var newMaterial = materialDuplicator.DuplicateMaterial(renderer.sharedMaterial);
-                materialDuplicator.ApplyMaterialToMesh(newObj, newMaterial);
+                if (renderer != null && renderer.sharedMaterial != null)
+                {
+                    var newMaterial = materialDuplicator.DuplicateMaterial(renderer.sharedMaterial);
+                    materialDuplicator.ApplyMaterialToMesh(newObj, newMaterial);
+                }
             }
             
             // parentObjがある場合はそれを返す（Container）、そうでなければnewObjを返す
@@ -159,7 +253,7 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Core
         /// </summary>
         /// <param name="sourceMeshCreater">元のメッシュ</param>
         /// <param name="selectedVertices">選択されている頂点</param>
-        /// <param name="avatar">アバターのルート</param>
+        /// <param name="avatar">編集対象ルート</param>
         /// <param name="suffix">生成オブジェクト名の接尾辞</param>
         /// <returns>生成された GameObject（失敗時は null）</returns>
         public GameObject CreateMeshWithSeparatedMaterialSlots(MeshCreater sourceMeshCreater,
@@ -182,54 +276,65 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Core
                 return null;
             }
 
-            var originalMeshName = sourceMeshCreater.name;
-            var sourceSmr = sourceMeshCreater.RendBone.GetComponent<SkinnedMeshRenderer>();
-            if (sourceSmr != null && sourceSmr.sharedMesh != null)
+            GetSourceMeshInfo(sourceMeshCreater, out string originalMeshName, out string sourceDirectory, out SkinnedMeshRenderer sourceSmr);
+            bool preserveLocalTrs = sourceSmr == null || sourceSmr.bones == null || sourceSmr.bones.Length == 0;
+            var parent = ResolveSpawnParentAndTransform(
+                sourceMeshCreater.RendBone, avatar, preserveLocalTrs,
+                out Vector3 localPos, out Quaternion localRot, out Vector3 localScale);
+
+            var objName = string.Format("{0}{1}", originalMeshName, suffix);
+
+            if (sourceSmr != null)
             {
-                originalMeshName = sourceSmr.sharedMesh.name;
+                var newObj = newMeshCreater.ToSkinMesh(objName, parent, true, true);
+                if (newObj == null) return null;
+
+                newObj.transform.localPosition = localPos;
+                newObj.transform.localRotation = localRot;
+                newObj.transform.localScale = localScale;
+
+                var renderer = newObj.GetComponent<SkinnedMeshRenderer>();
+                if (renderer == null) return null;
+
+                if (renderer.sharedMesh != null)
+                {
+                    var tempMesh = UnityEngine.Object.Instantiate(renderer.sharedMesh);
+                    tempMesh.name = EditorUtils.EnsureSuffix(newObj.name);
+                    renderer.sharedMesh = tempMesh;
+                    assetManager.AddTemporaryMesh(tempMesh, newObj, sourceDirectory);
+                }
+
+                // BlendShape の現在値をコピー
+                CopyBlendShapeWeights(sourceSmr, renderer);
+
+                return newObj;
             }
             else
             {
-                var sourceMf = sourceMeshCreater.RendBone.GetComponent<MeshFilter>();
-                if (sourceMf != null && sourceMf.sharedMesh != null)
+                var newObj = newMeshCreater.ToMesh(objName, parent, false, true, true);
+                if (newObj == null) return null;
+
+                newObj.transform.localPosition = localPos;
+                newObj.transform.localRotation = localRot;
+                newObj.transform.localScale = localScale;
+
+                var mf = newObj.GetComponent<MeshFilter>();
+                var mr = newObj.GetComponent<MeshRenderer>();
+                if (mr != null)
                 {
-                    originalMeshName = sourceMf.sharedMesh.name;
-                }
-            }
-
-            var parent = avatar != null ? avatar.transform : sourceMeshCreater.RendBone.parent;
-            var newObj = newMeshCreater.ToSkinMesh(string.Format("{0}{1}", originalMeshName, suffix), parent);
-            if (newObj == null) return null;
-
-            newObj.transform.localPosition = Vector3.zero;
-            newObj.transform.localRotation = Quaternion.identity;
-            newObj.transform.localScale = Vector3.one;
-
-            var renderer = newObj.GetComponent<SkinnedMeshRenderer>();
-            if (renderer == null) return null;
-
-            if (renderer.sharedMesh != null)
-            {
-                var tempMesh = UnityEngine.Object.Instantiate(renderer.sharedMesh);
-                tempMesh.name = EditorUtils.EnsureSuffix(newObj.name);
-                renderer.sharedMesh = tempMesh;
-
-                string sourceDirectory = null;
-                if (sourceSmr != null && sourceSmr.sharedMesh != null)
-                {
-                    sourceDirectory = Path.GetDirectoryName(AssetDatabase.GetAssetPath(sourceSmr.sharedMesh));
+                    mr.sharedMaterials = newMeshCreater.GetMaterials();
                 }
 
-                assetManager.AddTemporaryMesh(tempMesh, newObj, sourceDirectory);
-            }
+                if (mf != null && mf.sharedMesh != null)
+                {
+                    var tempMesh = UnityEngine.Object.Instantiate(mf.sharedMesh);
+                    tempMesh.name = EditorUtils.EnsureSuffix(newObj.name);
+                    mf.sharedMesh = tempMesh;
+                    assetManager.AddTemporaryMesh(tempMesh, newObj, sourceDirectory);
+                }
 
-            // BlendShape の現在値をコピー
-            if (sourceSmr != null)
-            {
-                CopyBlendShapeWeights(sourceSmr, renderer);
+                return newObj;
             }
-
-            return newObj;
         }
 
         /// <summary>
@@ -252,33 +357,22 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Core
                 return null;
             }
 
-            var originalMeshName = sourceMeshCreater.name;
-            var sourceSmr = sourceMeshCreater.RendBone.GetComponent<SkinnedMeshRenderer>();
-            var sourceMf = sourceMeshCreater.RendBone.GetComponent<MeshFilter>();
-            string sourceDirectory = null;
+            GetSourceMeshInfo(sourceMeshCreater, out string originalMeshName, out string sourceDirectory, out SkinnedMeshRenderer sourceSmr);
+            bool preserveLocalTrs = sourceSmr == null || sourceSmr.bones == null || sourceSmr.bones.Length == 0;
+            var parent = ResolveSpawnParentAndTransform(
+                sourceMeshCreater.RendBone, avatar, preserveLocalTrs,
+                out Vector3 localPos, out Quaternion localRot, out Vector3 localScale);
 
-            if (sourceSmr != null && sourceSmr.sharedMesh != null)
-            {
-                originalMeshName = sourceSmr.sharedMesh.name;
-                sourceDirectory = Path.GetDirectoryName(AssetDatabase.GetAssetPath(sourceSmr.sharedMesh));
-            }
-            else if (sourceMf != null && sourceMf.sharedMesh != null)
-            {
-                originalMeshName = sourceMf.sharedMesh.name;
-                sourceDirectory = Path.GetDirectoryName(AssetDatabase.GetAssetPath(sourceMf.sharedMesh));
-            }
-
-            var parent = avatar != null ? avatar.transform : sourceMeshCreater.RendBone.parent;
             var objName = string.Format("{0}{1}", originalMeshName, suffix);
 
             if (sourceSmr != null)
             {
-                var newObj = newMeshCreater.ToSkinMesh(objName, parent);
+                var newObj = newMeshCreater.ToSkinMesh(objName, parent, true, true);
                 if (newObj == null) return null;
 
-                newObj.transform.localPosition = Vector3.zero;
-                newObj.transform.localRotation = Quaternion.identity;
-                newObj.transform.localScale = Vector3.one;
+                newObj.transform.localPosition = localPos;
+                newObj.transform.localRotation = localRot;
+                newObj.transform.localScale = localScale;
 
                 var renderer = newObj.GetComponent<SkinnedMeshRenderer>();
                 if (renderer == null) return null;
@@ -296,12 +390,12 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Core
             }
             else
             {
-                var newObj = newMeshCreater.ToMesh(objName, parent);
+                var newObj = newMeshCreater.ToMesh(objName, parent, false, true, true);
                 if (newObj == null) return null;
 
-                newObj.transform.localPosition = Vector3.zero;
-                newObj.transform.localRotation = Quaternion.identity;
-                newObj.transform.localScale = Vector3.one;
+                newObj.transform.localPosition = localPos;
+                newObj.transform.localRotation = localRot;
+                newObj.transform.localScale = localScale;
 
                 var mf = newObj.GetComponent<MeshFilter>();
                 var mr = newObj.GetComponent<MeshRenderer>();

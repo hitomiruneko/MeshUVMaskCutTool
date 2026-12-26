@@ -24,7 +24,7 @@ namespace HitomiRuneko.MeshUVMaskCutTool.Core
     /// </summary>
     public static class EnvironmentVariable
     {
-        public static string version = "1.0.0";
+        public static string version = "1.1.0";
         public static string githubLink = "https://github.com/hitomiruneko/MeshUVMaskCutTool";
         public static string icon = "1549a00a4e9d1734ca9f8862981c623f";
         public static string iconMat = "d8f2ec63ea255c24f8fe567fac92c852";

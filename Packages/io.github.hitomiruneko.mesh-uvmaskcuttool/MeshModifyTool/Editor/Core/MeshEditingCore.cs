@@ -101,9 +101,13 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Core
             previewController.DestroyAllControlMeshes();
             selectionHandler.ResetSelection();
             
-            // レンダラーの取得
-            rends = avatar.transform.GetComponentsInChildren<Renderer>()
-                .Where(r => r.GetMesh() != null).ToArray();
+            // レンダラーの取得（非アクティブな子メッシュも含め、一時プレビュー用オブジェクトは除外）
+            rends = avatar.transform.GetComponentsInChildren<Renderer>(true)
+                .Where(r => r != null
+                    && (r.hideFlags & HideFlags.HideAndDontSave) == 0
+                    && (r is SkinnedMeshRenderer || r is MeshRenderer)
+                    && r.GetMesh() != null)
+                .ToArray();
             defaultMeshs = rends.Select(m => m.GetMesh()).ToArray();
             meshsCreaters = rends.Select(m => new MeshCreater(m, avatar.transform)).ToArray();
             

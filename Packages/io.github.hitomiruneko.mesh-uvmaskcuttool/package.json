@@ -1,9 +1,9 @@
 {
   "name": "io.github.hitomiruneko.mesh-uvmaskcuttool",
   "displayName": "MeshUVMaskCutTool",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "unity": "2022.3",
-  "description": "VRChat Avatar Mesh Cutting, Material Slot Splitting, Interactive UV Editor & UV Mask Generator (MIT derivative of MeshUVCutTool & AvatarModifyTools)",
+  "description": "Unity Mesh Cutting, Material Slot Splitting, Interactive UV Editor & UV Mask Generator for VRChat Avatars, Outfits & 3D Props (MIT derivative of MeshUVCutTool & AvatarModifyTools)",
   "author": {
     "name": "hitomiruneko",
     "url": "https://github.com/hitomiruneko"

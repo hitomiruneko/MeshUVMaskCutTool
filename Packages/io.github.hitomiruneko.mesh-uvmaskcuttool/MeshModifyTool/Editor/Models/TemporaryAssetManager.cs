@@ -83,13 +83,31 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Models
             }
         }
 
+        private static string SanitizeAssetDirectory(string directory, string fallback)
+        {
+            if (string.IsNullOrWhiteSpace(directory))
+            {
+                return fallback;
+            }
+
+            string normalized = directory.Replace('\\', '/').TrimEnd('/');
+            if (normalized.Equals("Assets", StringComparison.OrdinalIgnoreCase) ||
+                normalized.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+            {
+                return normalized;
+            }
+
+            return fallback;
+        }
+
         public void AddTemporaryMesh(Mesh mesh, GameObject gameObject, string sourceDirectory = null)
         {
-            if (sourceDirectory == null && mesh != null)
+            if (string.IsNullOrWhiteSpace(sourceDirectory) && mesh != null)
             {
                 string sourcePath = AssetDatabase.GetAssetPath(mesh);
                 sourceDirectory = string.IsNullOrEmpty(sourcePath) ? "Assets/Meshes" : Path.GetDirectoryName(sourcePath);
             }
+            sourceDirectory = SanitizeAssetDirectory(sourceDirectory, "Assets/Meshes");
 
             tempMeshes.Add(new TemporaryAsset<Mesh>(
                 mesh,
@@ -101,11 +119,12 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Models
 
         public void AddTemporaryMaterial(Material material, GameObject gameObject, string sourceDirectory = null)
         {
-            if (sourceDirectory == null && material != null)
+            if (string.IsNullOrWhiteSpace(sourceDirectory) && material != null)
             {
                 string sourcePath = AssetDatabase.GetAssetPath(material);
                 sourceDirectory = string.IsNullOrEmpty(sourcePath) ? "Assets/Materials" : Path.GetDirectoryName(sourcePath);
             }
+            sourceDirectory = SanitizeAssetDirectory(sourceDirectory, "Assets/Materials");
 
             tempMaterials.Add(new TemporaryAsset<Material>(
                 material,
@@ -117,11 +136,12 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Models
 
         public void AddTemporaryTexture(Texture2D texture, GameObject gameObject, string sourceDirectory = null)
         {
-            if (sourceDirectory == null && texture != null)
+            if (string.IsNullOrWhiteSpace(sourceDirectory) && texture != null)
             {
                 string sourcePath = AssetDatabase.GetAssetPath(texture);
                 sourceDirectory = string.IsNullOrEmpty(sourcePath) ? "Assets/Textures" : Path.GetDirectoryName(sourcePath);
             }
+            sourceDirectory = SanitizeAssetDirectory(sourceDirectory, "Assets/Textures");
 
             tempTextures.Add(new TemporaryTextureAsset(
                 texture,

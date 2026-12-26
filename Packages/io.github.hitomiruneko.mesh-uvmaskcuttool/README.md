@@ -1,6 +1,6 @@
 # MeshUVMaskCutTool
 
-VRChat Avatar Mesh Cutting, Material Slot Splitting, Interactive UV Editor & UV Mask Generator.
+Mesh Cutting, Material Slot Splitting, Interactive UV Editor & UV Mask Generator for VRChat Avatars, Outfits & 3D Props.
 
 - Menu: `Tools -> Hitomi's PowerEye -> Mesh-UVMaskCutTool`
 - Repository & Documentation: https://github.com/hitomiruneko/MeshUVMaskCutTool

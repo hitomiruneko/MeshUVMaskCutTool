@@ -249,7 +249,7 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Core
             normalMaterials = renderer.sharedMaterials.Select(mat =>
             {
                 var m = new Material(AssetUtility.LoadAssetAtGuid<Material>(EnvironmentGUIDs.NormalMaterial));
-                m.mainTexture = mat.mainTexture;
+                m.mainTexture = mat != null ? mat.mainTexture : null;
                 return m;
             }).ToArray();
             
@@ -257,7 +257,7 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Core
             uvMaterials = renderer.sharedMaterials.Select(mat =>
             {
                 var m = new Material(AssetUtility.LoadAssetAtGuid<Material>(EnvironmentGUIDs.UVMaterial));
-                m.mainTexture = mat.mainTexture;
+                m.mainTexture = mat != null ? mat.mainTexture : null;
                 return m;
             }).ToArray();
         }

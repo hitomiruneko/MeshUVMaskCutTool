@@ -119,18 +119,29 @@ namespace HitomiRuneko.MeshUVMaskCutTool.Core
             camera.targetTexture = targetTexture;
 
             var bounds = GetMaxBounds(root.gameObject);
-            bound = Mathf.Max(bounds.extents.x , bounds.extents.y , bounds.extents.z);
-            camera.nearClipPlane = bound*0.01f;
-            camera.farClipPlane = bound*10f;
+            bound = Mathf.Max(bounds.extents.x, bounds.extents.y, bounds.extents.z);
+            if (bound < 0.05f) bound = 0.5f;
+            camera.nearClipPlane = bound * 0.01f;
+            camera.farClipPlane = bound * 10f;
         }
         
         Bounds GetMaxBounds(GameObject g) {
-            var renderers = g.GetComponentsInChildren<Renderer>();
-            if (renderers.Length == 0) return new Bounds(g.transform.position, Vector3.zero);
-            var b = renderers[0].bounds;
-            foreach (Renderer r in renderers) {
-                b.Encapsulate(r.bounds);
+            var allRenderers = g.GetComponentsInChildren<Renderer>(true);
+            Bounds b = default(Bounds);
+            bool initialized = false;
+            foreach (Renderer r in allRenderers) {
+                if (r == null || (r.hideFlags & HideFlags.HideAndDontSave) != 0) continue;
+                if (!initialized)
+                {
+                    b = r.bounds;
+                    initialized = true;
+                }
+                else
+                {
+                    b.Encapsulate(r.bounds);
+                }
             }
+            if (!initialized) return new Bounds(g.transform.position, Vector3.one * 0.5f);
             return b;
         }
 
@@ -151,8 +162,16 @@ namespace HitomiRuneko.MeshUVMaskCutTool.Core
 
         public void Release()
         {
-            GameObject.DestroyImmediate(baseObject.gameObject);
-            targetTexture.Release();
+            if (baseObject != null)
+            {
+                GameObject.DestroyImmediate(baseObject.gameObject);
+                baseObject = null;
+            }
+            if (targetTexture != null)
+            {
+                targetTexture.Release();
+                targetTexture = null;
+            }
         }
 
         public void ResizeTexture(int width, int height)

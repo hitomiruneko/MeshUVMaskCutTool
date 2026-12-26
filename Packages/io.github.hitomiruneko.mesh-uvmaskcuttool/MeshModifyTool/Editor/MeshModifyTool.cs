@@ -27,8 +27,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Animations;
+using UnityEngine.SceneManagement;
 using HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Models;
 using HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Core;
 using HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.UIComponents;
@@ -76,6 +78,21 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
         private bool cachedExtendMaskSection = true;
         private bool cachedExtendUvTools = false;
         private bool cachedExtendAdjustUVEdit = false;
+        private bool cachedShowInactiveHierarchyWarning = false;
+
+        // スタート画面の対象検索・キャッシュ（Layout 時のみ更新）
+        private struct SceneTargetEntry
+        {
+            public GameObject GameObject;
+            public bool IsAvatar;
+            public bool IsActive;
+            public int MeshCount;
+        }
+        private string startSearchQuery = string.Empty;
+        private bool includeInactiveTargets = false;
+        private Vector2 startListScroll = Vector2.zero;
+        private List<SceneTargetEntry> cachedStartTargets = new List<SceneTargetEntry>();
+        private GameObject cachedHierarchySelection = null;
         
         // カメラビュー表示フラグ
         private bool showCameraView = false;
@@ -491,6 +508,13 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
             {
                 if (editingCore.GetRenderers() == null || editingCore.GetRenderers().Length == 0)
                 {
+                    if (Event.current != null && Event.current.type == EventType.Layout)
+                    {
+                        var sel = Selection.activeGameObject;
+                        cachedHierarchySelection = (sel != null && !EditorUtility.IsPersistent(sel)) ? sel : null;
+                        cachedStartTargets = CollectEditableSceneTargets(includeInactiveTargets, startSearchQuery);
+                    }
+
                     using (new EditorGUILayout.VerticalScope())
                     {
                         // 言語切り替えボタンを右上に配置
@@ -504,48 +528,99 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
                         WindowBase.TitleStyle(Localization.Get("window_title"));
                         WindowBase.DetailStyle(Localization.Get("window_description"));
                             
-                            //, EnvironmentGUIDs.readme);
-                        avatar = EditorGUILayout.ObjectField("", avatar, typeof(GameObject), true) as GameObject;
+                        // 任意のシーンオブジェクトを指定（ドラッグ＆ドロップ / 現在のHierarchy選択を取得）
+                        using (new EditorGUILayout.HorizontalScope())
+                        {
+                            avatar = EditorGUILayout.ObjectField("", avatar, typeof(GameObject), true) as GameObject;
+                            using (new EditorGUI.DisabledScope(cachedHierarchySelection == null))
+                            {
+                                var useSelectedTooltip = cachedHierarchySelection != null ? cachedHierarchySelection.name : string.Empty;
+                                if (GUILayout.Button(new GUIContent(Localization.Get("btn_use_selected"), useSelectedTooltip), GUILayout.Width(115f)))
+                                {
+                                    avatar = cachedHierarchySelection;
+                                    Setup(avatar);
+                                }
+                            }
+                        }
+
                         if (GUILayout.Button(Localization.Get("btn_setup")))
                         {
                             Setup(avatar);
                         }
 
-                        // VRCAvatarDescriptorを持つアクティブなオブジェクトを検索して表示
+                        // シーン内の編集可能なオブジェクト一覧（Avatar / 衣装 / 小物 / 単体メッシュ）
                         EditorGUILayout.Space();
-                        EditorGUILayout.LabelField(Localization.Get("active_avatars_description"));
-                        
-#if VRC_SDK_VRCSDK3
-                        var avatarDescriptors = FindObjectsOfType<VRCAvatarDescriptor>();
-                        var activeAvatars = new List<VRCAvatarDescriptor>();
-                        
-                        foreach (var desc in avatarDescriptors)
+                        EditorGUILayout.LabelField(Localization.Get("scene_targets_description"));
+
+                        using (new EditorGUILayout.HorizontalScope())
                         {
-                            if (desc.gameObject.activeInHierarchy)
+                            startSearchQuery = EditorGUILayout.TextField(startSearchQuery, EditorStyles.toolbarSearchField, GUILayout.ExpandWidth(true));
+                            var searchRect = GUILayoutUtility.GetLastRect();
+                            if (Event.current != null && Event.current.type == EventType.Repaint && string.IsNullOrEmpty(startSearchQuery))
                             {
-                                activeAvatars.Add(desc);
+                                var prevCol = GUI.color;
+                                GUI.color = new Color(1f, 1f, 1f, 0.45f);
+                                GUI.Label(new Rect(searchRect.x + 16f, searchRect.y, Mathf.Max(0f, searchRect.width - 18f), searchRect.height),
+                                    Localization.Get("scene_target_search"), EditorStyles.miniLabel);
+                                GUI.color = prevCol;
                             }
-                        }
-                        
-                        if (activeAvatars.Count > 0)
-                        {
-                            using (var scrollView = new EditorGUILayout.ScrollViewScope(Vector2.zero, GUILayout.MaxHeight(200)))
+
+                            using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(startSearchQuery)))
                             {
-                                foreach (var avatarDesc in activeAvatars)
+                                if (GUILayout.Button("×", EditorStyles.miniButton, GUILayout.Width(22f), GUILayout.Height(18f)))
                                 {
+                                    startSearchQuery = string.Empty;
+                                    GUI.FocusControl(null);
+                                }
+                            }
+
+                            GUILayout.Space(6f);
+                            includeInactiveTargets = EditorGUILayout.ToggleLeft(
+                                Localization.Get("opt_include_inactive"), includeInactiveTargets, GUILayout.Width(135f));
+                        }
+
+                        using (var scrollView = new EditorGUILayout.ScrollViewScope(startListScroll, GUILayout.MaxHeight(240)))
+                        {
+                            startListScroll = scrollView.scrollPosition;
+
+                            if (cachedStartTargets.Count == 0)
+                            {
+                                EditorGUILayout.LabelField(Localization.Get("scene_targets_empty"), EditorStyles.centeredGreyMiniLabel);
+                            }
+                            else
+                            {
+                                for (int i = 0; i < cachedStartTargets.Count; i++)
+                                {
+                                    var entry = cachedStartTargets[i];
+                                    if (entry.GameObject == null) continue;
+
                                     using (new EditorGUILayout.HorizontalScope(GUI.skin.box))
                                     {
-                                        EditorGUILayout.LabelField(avatarDesc.gameObject.name, GUILayout.ExpandWidth(true));
+                                        string label = entry.GameObject.name;
+                                        if (entry.IsAvatar)
+                                        {
+                                            label = "[" + Localization.Get("badge_avatar") + "] " + label;
+                                        }
+                                        if (!entry.IsActive)
+                                        {
+                                            label += " [" + Localization.Get("badge_inactive") + "]";
+                                        }
+
+                                        EditorGUILayout.LabelField(label, GUILayout.ExpandWidth(true));
+                                        EditorGUILayout.LabelField(
+                                            Localization.Get("scene_target_mesh_count", entry.MeshCount),
+                                            EditorStyles.miniLabel,
+                                            GUILayout.Width(72f));
+
                                         if (GUILayout.Button(Localization.Get("btn_select"), GUILayout.Width(60)))
                                         {
-                                            avatar = avatarDesc.gameObject;
+                                            avatar = entry.GameObject;
                                             Setup(avatar);
                                         }
                                     }
                                 }
                             }
                         }
-#endif
 
                         WindowBase.Signature();
                         return;
@@ -571,8 +646,9 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
                         backClicked = true;
                     }
                     GUILayout.Space(8f);
+                    string targetHeaderKey = HasAvatarDescriptor(avatar) ? "avatar_label" : "target_label";
                     EditorGUILayout.LabelField(
-                        Localization.Get("avatar_label", avatar != null ? avatar.name : "-"),
+                        Localization.Get(targetHeaderKey, avatar != null ? avatar.name : "-"),
                         EditorStyles.boldLabel,
                         GUILayout.MinWidth(120f),
                         GUILayout.Height(22f));
@@ -676,6 +752,14 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
 
                     // タブ切替状態と折りたたみ状態を Layout 段階で確定させる
                     bool liveHasUnsavedMesh = assetManager.TempMeshes.Any(m => m.Asset != null && !AssetDatabase.Contains(m.Asset));
+                    bool liveInactiveHierarchy = false;
+                    int liveEditIdx = editingCore.GetEditIndex();
+                    var liveRenderers = editingCore.GetRenderers();
+                    if (liveEditIdx >= 0 && liveRenderers != null && liveEditIdx < liveRenderers.Length && liveRenderers[liveEditIdx] != null)
+                    {
+                        liveInactiveHierarchy = !liveRenderers[liveEditIdx].gameObject.activeInHierarchy;
+                    }
+
                     if (Event.current != null && Event.current.type == EventType.Layout)
                     {
                         cachedHasUnsavedMesh = liveHasUnsavedMesh;
@@ -684,6 +768,26 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
                         cachedExtendMaskSection = extendMaskSection;
                         cachedExtendUvTools = extendUvTools;
                         cachedExtendAdjustUVEdit = extendAdjustUVEdit;
+                        cachedShowInactiveHierarchyWarning = liveInactiveHierarchy;
+                    }
+
+                    if (cachedShowInactiveHierarchyWarning)
+                    {
+                        using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+                        {
+                            EditorGUILayout.LabelField(Localization.Get("msg_target_inactive_warning"), EditorStyles.wordWrappedMiniLabel);
+                            if (GUILayout.Button(Localization.Get("btn_activate_hierarchy"), GUILayout.Width(130f), GUILayout.Height(24f)))
+                            {
+                                int idx = editingCore.GetEditIndex();
+                                var rends = editingCore.GetRenderers();
+                                if (idx >= 0 && rends != null && idx < rends.Length && rends[idx] != null)
+                                {
+                                    ActivateHierarchyChain(rends[idx].transform);
+                                    Repaint();
+                                    SceneView.RepaintAll();
+                                }
+                            }
+                        }
                     }
 
                     activeTab = ToolUI.DrawTabBar(
@@ -910,20 +1014,28 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
                 var texturePath = AssetDatabase.GetAssetPath(sourceTexture);
                 if (!string.IsNullOrEmpty(texturePath))
                 {
-                    return Path.GetDirectoryName(texturePath);
+                    var dir = Path.GetDirectoryName(texturePath);
+                    if (!string.IsNullOrEmpty(dir) && dir.Replace('\\', '/').StartsWith("Assets", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return dir;
+                    }
                 }
             }
 
             if (meshCreater != null && meshCreater.RendBone != null)
             {
                 var renderer = meshCreater.RendBone.GetComponent<Renderer>();
-                var skinned = renderer as SkinnedMeshRenderer;
-                if (skinned != null && skinned.sharedMesh != null)
+                var mesh = renderer != null ? renderer.GetMesh() : null;
+                if (mesh != null)
                 {
-                    var meshPath = AssetDatabase.GetAssetPath(skinned.sharedMesh);
+                    var meshPath = AssetDatabase.GetAssetPath(mesh);
                     if (!string.IsNullOrEmpty(meshPath))
                     {
-                        return Path.GetDirectoryName(meshPath);
+                        var dir = Path.GetDirectoryName(meshPath);
+                        if (!string.IsNullOrEmpty(dir) && dir.Replace('\\', '/').StartsWith("Assets", StringComparison.OrdinalIgnoreCase))
+                        {
+                            return dir;
+                        }
                     }
                 }
             }
@@ -974,22 +1086,229 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
             uvPreviewPanel?.Cleanup();
         }
 
-        void Setup(GameObject anim)
+        void Setup(GameObject target)
         {
-            this.avatar = anim;
+            if (target == null)
+            {
+                EditorUtility.DisplayDialog(
+                    Localization.Get("dialog_title_warning"),
+                    Localization.Get("msg_no_target_selected"),
+                    Localization.Get("dialog_ok"));
+                return;
+            }
+
+            if (EditorUtility.IsPersistent(target))
+            {
+                EditorUtility.DisplayDialog(
+                    Localization.Get("dialog_title_warning"),
+                    Localization.Get("msg_scene_object_required"),
+                    Localization.Get("dialog_ok"));
+                return;
+            }
+
+            this.avatar = target;
             
             if (avatarMonitor != null) avatarMonitor.Release();
-            avatarMonitor = new AvatarMonitor(anim.transform);
+            avatarMonitor = new AvatarMonitor(target.transform);
             
             // カメラビューがOFFならSceneViewモードをON（反転関係）
             avatarMonitor.SetSceneViewMode(!showCameraView);
             
             // コア機能のセットアップ
             Initialize();
-            editingCore.Setup(anim, avatarMonitor);
+            editingCore.Setup(target, avatarMonitor);
+
+            if (editingCore.GetRenderers() == null || editingCore.GetRenderers().Length == 0)
+            {
+                editingCore.Cleanup();
+                avatarMonitor.Release();
+                avatarMonitor = null;
+                sceneViewIntegration.Disable();
+
+                EditorUtility.DisplayDialog(
+                    Localization.Get("dialog_title_warning"),
+                    Localization.Get("msg_no_editable_mesh"),
+                    Localization.Get("dialog_ok"));
+                return;
+            }
             
             // SceneView統合を有効化
             sceneViewIntegration.Enable(avatarMonitor);
+        }
+
+        private static bool IsEditableRenderer(Renderer r)
+        {
+            return r != null
+                && (r.hideFlags & HideFlags.HideAndDontSave) == 0
+                && (r is SkinnedMeshRenderer || r is MeshRenderer)
+                && r.GetMesh() != null;
+        }
+
+        private static bool HasAvatarDescriptor(GameObject go)
+        {
+#if VRC_SDK_VRCSDK3
+            return go != null && go.GetComponent<VRCAvatarDescriptor>() != null;
+#else
+            return false;
+#endif
+        }
+
+        private static bool HasAvatarDescriptorInChildren(GameObject go)
+        {
+#if VRC_SDK_VRCSDK3
+            return go != null && go.GetComponentInChildren<VRCAvatarDescriptor>(true) != null;
+#else
+            return false;
+#endif
+        }
+
+        private static int CountEditableMeshes(GameObject go)
+        {
+            if (go == null) return 0;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            int count = 0;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (IsEditableRenderer(renderers[i]))
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        private static bool HasStructuredChild(Transform parent)
+        {
+            for (int i = 0; i < parent.childCount; i++)
+            {
+                var child = parent.GetChild(i);
+                var go = child.gameObject;
+                if (PrefabUtility.IsAnyPrefabInstanceRoot(go) || go.GetComponent<Animator>() != null)
+                {
+                    return true;
+                }
+                if (HasStructuredChild(child))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static void CollectTargetsRecursive(GameObject go, bool includeInactive, HashSet<int> visited, List<SceneTargetEntry> results)
+        {
+            if (go == null) return;
+            if (!visited.Add(go.GetInstanceID())) return;
+            if ((go.hideFlags & (HideFlags.HideAndDontSave | HideFlags.HideInHierarchy)) != 0) return;
+            if (!includeInactive && !go.activeInHierarchy) return;
+
+            int meshCount = CountEditableMeshes(go);
+            if (meshCount == 0) return;
+
+            bool isAvatar = HasAvatarDescriptor(go);
+            if (isAvatar)
+            {
+                results.Add(new SceneTargetEntry
+                {
+                    GameObject = go,
+                    IsAvatar = true,
+                    IsActive = go.activeInHierarchy,
+                    MeshCount = meshCount
+                });
+                return;
+            }
+
+            bool hasSelfMesh = IsEditableRenderer(go.GetComponent<Renderer>());
+            bool isPrefabRoot = PrefabUtility.IsAnyPrefabInstanceRoot(go);
+            bool hasAnimator = go.GetComponent<Animator>() != null;
+
+            if (hasSelfMesh || isPrefabRoot || hasAnimator)
+            {
+                results.Add(new SceneTargetEntry
+                {
+                    GameObject = go,
+                    IsAvatar = false,
+                    IsActive = go.activeInHierarchy,
+                    MeshCount = meshCount
+                });
+                return;
+            }
+
+            if (HasAvatarDescriptorInChildren(go) || HasStructuredChild(go.transform))
+            {
+                for (int i = 0; i < go.transform.childCount; i++)
+                {
+                    CollectTargetsRecursive(go.transform.GetChild(i).gameObject, includeInactive, visited, results);
+                }
+                return;
+            }
+
+            results.Add(new SceneTargetEntry
+            {
+                GameObject = go,
+                IsAvatar = false,
+                IsActive = go.activeInHierarchy,
+                MeshCount = meshCount
+            });
+        }
+
+        private static List<SceneTargetEntry> CollectEditableSceneTargets(bool includeInactive, string query)
+        {
+            var results = new List<SceneTargetEntry>();
+            var visited = new HashSet<int>();
+
+            // Prefab Stage で編集中ならそのルートも候補に含める
+            var prefabStage = PrefabStageUtility.GetCurrentPrefabStage();
+            if (prefabStage != null && prefabStage.prefabContentsRoot != null)
+            {
+                CollectTargetsRecursive(prefabStage.prefabContentsRoot, includeInactive, visited, results);
+            }
+
+            for (int s = 0; s < SceneManager.sceneCount; s++)
+            {
+                var scene = SceneManager.GetSceneAt(s);
+                if (!scene.isLoaded) continue;
+
+                var roots = scene.GetRootGameObjects();
+                for (int i = 0; i < roots.Length; i++)
+                {
+                    CollectTargetsRecursive(roots[i], includeInactive, visited, results);
+                }
+            }
+
+            if (!string.IsNullOrEmpty(query))
+            {
+                results = results
+                    .Where(e => e.GameObject != null &&
+                                e.GameObject.name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                    .ToList();
+            }
+
+            // 表示順: アクティブ優先 → Avatar優先 → 名前順
+            results.Sort((a, b) =>
+            {
+                int activeCmp = b.IsActive.CompareTo(a.IsActive);
+                if (activeCmp != 0) return activeCmp;
+                int avatarCmp = b.IsAvatar.CompareTo(a.IsAvatar);
+                if (avatarCmp != 0) return avatarCmp;
+                return string.Compare(a.GameObject.name, b.GameObject.name, StringComparison.OrdinalIgnoreCase);
+            });
+
+            return results;
+        }
+
+        private static void ActivateHierarchyChain(Transform leaf)
+        {
+            var current = leaf;
+            while (current != null)
+            {
+                if (!current.gameObject.activeSelf)
+                {
+                    Undo.RecordObject(current.gameObject, "Activate Target Hierarchy");
+                    current.gameObject.SetActive(true);
+                }
+                current = current.parent;
+            }
         }
 
         /// <summary>共有「メッシュ選択」ツールストリップ（タブ切替に依存せず常時表示）</summary>
@@ -1231,7 +1550,7 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
                         var inverseObj = meshOperations.CreateMeshFromSelection(editMeshCreater, inverseVertices, avatar, "_Temp", inverseOptions);
                         if (inverseObj != null)
                         {
-                            var inverseRenderer = inverseObj.GetComponent<SkinnedMeshRenderer>();
+                            var inverseRenderer = inverseObj.GetComponent<Renderer>();
                             if (inverseRenderer != null)
                                 editingCore.AddRenderer(inverseRenderer, false);
                         }
@@ -1240,17 +1559,9 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
                     var newObj = meshOperations.CreateMeshFromSelection(editMeshCreater, selectedVertices, avatar, "_Temp", options);
                     if (newObj != null)
                     {
-                        Renderer newRenderer = null;
-                        if (options.CopyUsedBonesOnly && !options.RemoveBoneWeights)
-                        {
-                            newRenderer = newObj.GetComponentInChildren<SkinnedMeshRenderer>();
-                        }
-                        else
-                        {
-                            newRenderer = options.RemoveBoneWeights
-                                ? newObj.GetComponent<MeshRenderer>()
-                                : newObj.GetComponent<SkinnedMeshRenderer>();
-                        }
+                        Renderer newRenderer = (options.CopyUsedBonesOnly && !options.RemoveBoneWeights)
+                            ? newObj.GetComponentInChildren<Renderer>()
+                            : newObj.GetComponent<Renderer>();
 
                         if (newRenderer != null)
                             editingCore.AddRenderer(newRenderer, false);
@@ -1286,7 +1597,7 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
 
                         if (slotObj != null)
                         {
-                            var slotRenderer = slotObj.GetComponent<SkinnedMeshRenderer>();
+                            var slotRenderer = slotObj.GetComponent<Renderer>();
                             if (slotRenderer != null)
                             {
                                 editingCore.AddRenderer(slotRenderer, false);

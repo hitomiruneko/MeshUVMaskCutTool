@@ -50,7 +50,8 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.Models
             newMaterial.name = EditorUtils.EnsureSuffix(source.name);
 
             // 元のマテリアルのディレクトリを取得
-            string sourceDirectory = Path.GetDirectoryName(AssetDatabase.GetAssetPath(source));
+            string sourcePath = AssetDatabase.GetAssetPath(source);
+            string sourceDirectory = !string.IsNullOrEmpty(sourcePath) ? Path.GetDirectoryName(sourcePath) : null;
 
             // 一時アセットとして管理
             assetManager.AddTemporaryMaterial(newMaterial, null, sourceDirectory);
