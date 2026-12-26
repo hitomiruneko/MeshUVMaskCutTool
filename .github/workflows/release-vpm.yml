@@ -45,7 +45,7 @@ jobs:
           (cd "${PKG_DIR}" && zip -r "${GITHUB_WORKSPACE}/${{ steps.meta.outputs.zip }}" .)
 
           python3 - <<'PYEOF'
-          import hashlib, json, os, re, shutil, tarfile, tempfile
+          import gzip, hashlib, json, os, re, shutil, tarfile, tempfile
 
           pkg_dir = os.environ["PKG_DIR"]
           pkg_path = os.path.join(pkg_dir, "package.json")
@@ -104,9 +104,14 @@ jobs:
                       if os.path.isfile(full):
                           shutil.copy2(full, os.path.join(item_stage, "asset"))
 
-              with tarfile.open(upkg_name, "w:gz", format=tarfile.USTAR_FORMAT) as tar:
-                  for entry in sorted(os.listdir(staging)):
-                      tar.add(os.path.join(staging, entry), arcname=entry)
+              # Use explicit GzipFile(filename="") so gzip header omits FNAME (FLG=0x00).
+              # tarfile.open(upkg_name, "w:gz") writes FNAME="<name>.unitypackage", causing
+              # Unity Windows 7z two-step extraction to silently return 0 items.
+              with open(upkg_name, "wb") as raw_f:
+                  with gzip.GzipFile(filename="", mode="wb", fileobj=raw_f) as gz_f:
+                      with tarfile.open(fileobj=gz_f, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+                          for entry in sorted(os.listdir(staging)):
+                              tar.add(os.path.join(staging, entry), arcname=entry)
           finally:
               shutil.rmtree(staging, ignore_errors=True)
           PYEOF

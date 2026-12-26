@@ -83,16 +83,47 @@ DefaultImporter:
         }
     }
 
-    Push-Location $stagingDir
+    $tempTar = Join-Path ([System.IO.Path]::GetTempPath()) ("mumct_upkg_" + [guid]::NewGuid().ToString("N") + ".tar")
     try {
-        $guidDirs = Get-ChildItem -Directory | Select-Object -ExpandProperty Name
-        & tar --format ustar -czf $outFile @guidDirs
-        if ($LASTEXITCODE -ne 0) {
-            throw "tar exited with code $LASTEXITCODE"
+        Push-Location $stagingDir
+        try {
+            $guidDirs = Get-ChildItem -Directory | Select-Object -ExpandProperty Name
+            & tar --format ustar -cf $tempTar @guidDirs
+            if ($LASTEXITCODE -ne 0) {
+                throw "tar exited with code $LASTEXITCODE"
+            }
+        }
+        finally {
+            Pop-Location
+        }
+
+        # Compress tar with .NET GZipStream (standard 10-byte gzip header, FLG=0x00, no FNAME).
+        # Avoids Windows bsdtar writing FNAME="<name>.unitypackage", which breaks Unity Windows
+        # 7z.exe two-step extraction and causes PackageUtility to silently return 0 items.
+        $inStream = [System.IO.File]::OpenRead($tempTar)
+        try {
+            $outStream = [System.IO.File]::Create($outFile)
+            try {
+                $gzStream = New-Object System.IO.Compression.GZipStream($outStream, [System.IO.Compression.CompressionLevel]::Optimal)
+                try {
+                    $inStream.CopyTo($gzStream)
+                }
+                finally {
+                    $gzStream.Dispose()
+                }
+            }
+            finally {
+                $outStream.Dispose()
+            }
+        }
+        finally {
+            $inStream.Dispose()
         }
     }
     finally {
-        Pop-Location
+        if (Test-Path $tempTar) {
+            Remove-Item -Force $tempTar
+        }
     }
 
     Write-Output "Built: $outFile (Entries=$($guidDirs.Count))"
