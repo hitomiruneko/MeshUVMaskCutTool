@@ -1,4 +1,4 @@
-# template-version: 1
+# template-version: 2
 # Canonical template: .agents/skills/unity-tool-maintainer/templates/release-vpm.yml
 # Only edit the top-level `env:` block per tool; keep job bodies identical across tools.
 
@@ -198,7 +198,7 @@ jobs:
         run: |
           mkdir -p public
           python3 - <<'PYEOF'
-          import html, json, os, urllib.request, urllib.parse
+          import html, json, os, urllib.error, urllib.request, urllib.parse
 
           repo = os.environ["GITHUB_REPOSITORY"]
           owner, repo_name = repo.split("/", 1)
@@ -221,10 +221,15 @@ jobs:
 
           req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases?per_page=100", headers=headers)
           try:
-              with urllib.request.urlopen(req) as resp:
+              with urllib.request.urlopen(req, timeout=30) as resp:
                   releases = json.loads(resp.read().decode("utf-8"))
-          except Exception:
-              releases = []
+          except urllib.error.HTTPError as e:
+              if e.code == 404:
+                  releases = []
+              else:
+                  raise SystemExit(f"Failed to query GitHub Releases API (HTTP {e.code}): {e}")
+          except Exception as e:
+              raise SystemExit(f"Failed to query GitHub Releases API: {e}")
 
           for rel in releases:
               if rel.get("draft"):
@@ -232,7 +237,7 @@ jobs:
               for asset in rel.get("assets", []):
                   if asset.get("name") == "vpm-package.json":
                       areq = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": "vpm-listing-builder"})
-                      with urllib.request.urlopen(areq) as aresp:
+                      with urllib.request.urlopen(areq, timeout=30) as aresp:
                           pdata = json.loads(aresp.read().decode("utf-8"))
                       ver = pdata.get("version")
                       if ver:
@@ -241,8 +246,10 @@ jobs:
           with open("vpm-package.json", "r", encoding="utf-8") as f:
               current_pkg = json.load(f)
           pkg_name = current_pkg["name"]
-          if not versions and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
-              versions[current_pkg["version"]] = current_pkg
+          current_ver = current_pkg["version"]
+          if not current_pkg.get("url") or not current_pkg.get("zipSHA256"):
+              raise SystemExit(f"Invalid current vpm-package.json: missing url or zipSHA256 for {pkg_name}@{current_ver}")
+          versions[current_ver] = current_pkg
 
           listing = {
               "name": f"{display_name} VPM Repository",
@@ -339,7 +346,6 @@ jobs:
         uses: actions/deploy-pages@v4
 
       - name: Smoke-check published VPM index.json
-        continue-on-error: true
         env:
           PAGES_URL: ${{ steps.deployment.outputs.page_url }}
           PKG_NAME: ${{ needs.build-and-release.outputs.pkg_name }}
@@ -352,7 +358,7 @@ jobs:
           pkg_name = os.environ["PKG_NAME"]
           pkg_ver = os.environ["PKG_VERSION"]
 
-          for attempt in range(1, 6):
+          for attempt in range(1, 13):
               try:
                   with urllib.request.urlopen(index_url, timeout=15) as resp:
                       data = json.loads(resp.read().decode("utf-8"))
