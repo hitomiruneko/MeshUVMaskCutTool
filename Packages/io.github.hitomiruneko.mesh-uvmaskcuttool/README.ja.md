@@ -16,8 +16,8 @@ VRChat アバター・単独の衣装・任意の 3D 小物に対応した Unity
 
 ## インストール（VCC / ALCOM または `.unitypackage`）
 
-- **VPM リスティングページ**：https://hitomiruneko.github.io/MeshUVMaskCutTool/
-- **VCC / ALCOM へワンクリック追加**：`vcc://vpm/addRepo?url=https%3A%2F%2Fhitomiruneko.github.io%2FMeshUVMaskCutTool%2Findex.json`
+- **VPM リスティングページ**：https://hitomiruneko.github.io/vpm-repos/
+- **VCC / ALCOM へワンクリック追加**：`vcc://vpm/addRepo?url=https%3A%2F%2Fhitomiruneko.github.io%2Fvpm-repos%2Findex.json`
 - **`.unitypackage` で導入**：[GitHub Releases](https://github.com/hitomiruneko/MeshUVMaskCutTool/releases) から `MeshUVMaskCutTool-v*.unitypackage` をダウンロードし、ダブルクリックまたは Unity の `Assets` へドラッグ＆ドロップしてインポートします（導入先：`Assets/MeshUVMaskCutTool/`）。
   - **注意**：`.unitypackage` を導入する前に **NDMF（`>= 1.9.0`）** と **Modular Avatar（`>= 1.14.0`）** がプロジェクトに入っていることを確認してください。また、同一プロジェクト内に VCC 版と `.unitypackage` 版を**同時にインストールしないでください**。
 

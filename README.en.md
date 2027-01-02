@@ -16,8 +16,8 @@ This tool is a customized derivative of **MeshUVCutTool (ちゅんちゅんメ�
 
 ## Install (VCC / ALCOM or `.unitypackage`)
 
-- **VPM Listing Page**: https://hitomiruneko.github.io/MeshUVMaskCutTool/
-- **Direct VCC / ALCOM Add Link**: `vcc://vpm/addRepo?url=https%3A%2F%2Fhitomiruneko.github.io%2FMeshUVMaskCutTool%2Findex.json`
+- **VPM Listing Page**: https://hitomiruneko.github.io/vpm-repos/
+- **Direct VCC / ALCOM Add Link**: `vcc://vpm/addRepo?url=https%3A%2F%2Fhitomiruneko.github.io%2Fvpm-repos%2Findex.json`
 - **One-Click `.unitypackage`**: Download `MeshUVMaskCutTool-v*.unitypackage` from [GitHub Releases](https://github.com/hitomiruneko/MeshUVMaskCutTool/releases) and double-click (or drag into Unity `Assets`). Installs to `Assets/MeshUVMaskCutTool/`.
   - **Important**: Make sure **NDMF (`>= 1.9.0`)** and **Modular Avatar (`>= 1.14.0`)** are already installed in your project, and do **not** install both the VCC package and `.unitypackage` versions simultaneously.
 

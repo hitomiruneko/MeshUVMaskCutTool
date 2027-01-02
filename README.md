@@ -16,8 +16,8 @@
 
 ## 安装方式（VCC / ALCOM 或 `.unitypackage`）
 
-- **VPM 源页面**：https://hitomiruneko.github.io/MeshUVMaskCutTool/
-- **一键添加至 VCC / ALCOM**：`vcc://vpm/addRepo?url=https%3A%2F%2Fhitomiruneko.github.io%2FMeshUVMaskCutTool%2Findex.json`
+- **VPM 源页面**：https://hitomiruneko.github.io/vpm-repos/
+- **一键添加至 VCC / ALCOM**：`vcc://vpm/addRepo?url=https%3A%2F%2Fhitomiruneko.github.io%2Fvpm-repos%2Findex.json`
 - **一键导入 `.unitypackage`**：前往 [GitHub Releases](https://github.com/hitomiruneko/MeshUVMaskCutTool/releases) 下载 `MeshUVMaskCutTool-v*.unitypackage`，双击或拖入 Unity `Assets` 导入（安装路径：`Assets/MeshUVMaskCutTool/`）。
   - **注意**：导入 `.unitypackage` 前请确认工程已安装 **NDMF（`>= 1.9.0`）** 与 **Modular Avatar（`>= 1.14.0`）**，且**不要**在同一工程中同时安装 VCC 包版与 `.unitypackage` 版。
 
