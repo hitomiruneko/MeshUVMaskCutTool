@@ -653,7 +653,7 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
                         GUILayout.MinWidth(120f),
                         GUILayout.Height(22f));
                     GUILayout.FlexibleSpace();
-                    Localization.DrawLanguageSelector(110f, GUILayout.Height(20f));
+                    Localization.DrawLanguageSelector(140f, GUILayout.Height(20f));
                     GUILayout.Space(6f);
                     EditorGUILayout.EndHorizontal();
 

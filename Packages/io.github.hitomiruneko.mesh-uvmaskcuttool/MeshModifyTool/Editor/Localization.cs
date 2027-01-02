@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEditor;
 using UnityEngine;
 
@@ -13,37 +14,86 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
             Chinese = 2
         }
 
-        private const string LanguagePrefsKey = "MeshUVMaskCutTool_Language";
+        public enum LanguageMode
+        {
+            Auto = 0,
+            Chinese = 1,
+            Japanese = 2,
+            English = 3
+        }
 
-        private static Language currentLanguage = Language.Japanese;
+        private const string LanguageModePrefsKey = "MeshUVMaskCutTool_LanguageMode";
+
+        public static LanguageMode CurrentLanguageMode
+        {
+            get
+            {
+                int stored = EditorPrefs.GetInt(LanguageModePrefsKey, (int)LanguageMode.Auto);
+                if (stored < (int)LanguageMode.Auto || stored > (int)LanguageMode.English)
+                {
+                    return LanguageMode.Auto;
+                }
+                return (LanguageMode)stored;
+            }
+            set => EditorPrefs.SetInt(LanguageModePrefsKey, (int)value);
+        }
 
         public static Language CurrentLanguage
         {
-            get => currentLanguage;
+            get
+            {
+                switch (CurrentLanguageMode)
+                {
+                    case LanguageMode.Chinese: return Language.Chinese;
+                    case LanguageMode.Japanese: return Language.Japanese;
+                    case LanguageMode.English: return Language.English;
+                    default: return DetectUnityEditorLanguage();
+                }
+            }
             set
             {
-                currentLanguage = value;
-                EditorPrefs.SetInt(LanguagePrefsKey, (int)value);
+                switch (value)
+                {
+                    case Language.Chinese: CurrentLanguageMode = LanguageMode.Chinese; break;
+                    case Language.Japanese: CurrentLanguageMode = LanguageMode.Japanese; break;
+                    case Language.English: CurrentLanguageMode = LanguageMode.English; break;
+                    default: CurrentLanguageMode = LanguageMode.Auto; break;
+                }
             }
         }
 
-        static Localization()
+        public static Language DetectUnityEditorLanguage()
         {
-            // 初回起動時はOSの言語から既定値を決める（以降は EditorPrefs の記憶を優先）
-            var systemLanguage = Application.systemLanguage;
-            var defaultLanguage = (systemLanguage == SystemLanguage.ChineseSimplified ||
-                                   systemLanguage == SystemLanguage.ChineseTraditional ||
-                                   systemLanguage == SystemLanguage.Chinese)
-                ? Language.Chinese
-                : Language.Japanese;
-
-            var stored = EditorPrefs.GetInt(LanguagePrefsKey, (int)defaultLanguage);
-            if (stored < (int)Language.Japanese || stored > (int)Language.Chinese)
+            SystemLanguage lang = Application.systemLanguage;
+            try
             {
-                stored = (int)Language.Japanese;
+                var locDbType = typeof(Editor).Assembly.GetType("UnityEditor.LocalizationDatabase");
+                if (locDbType != null)
+                {
+                    var prop = locDbType.GetProperty("currentEditorLanguage", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                    if (prop != null)
+                    {
+                        object val = prop.GetValue(null, null);
+                        if (val is SystemLanguage sl) lang = sl;
+                    }
+                }
+            }
+            catch
+            {
+                // Fallback to Application.systemLanguage
             }
 
-            currentLanguage = (Language)stored;
+            switch (lang)
+            {
+                case SystemLanguage.Chinese:
+                case SystemLanguage.ChineseSimplified:
+                case SystemLanguage.ChineseTraditional:
+                    return Language.Chinese;
+                case SystemLanguage.Japanese:
+                    return Language.Japanese;
+                default:
+                    return Language.English;
+            }
         }
 
         /// <summary>言語名（切替UI用）</summary>
@@ -58,26 +108,33 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
             }
         }
 
+        private static string GetAutoModeDisplayName()
+        {
+            switch (CurrentLanguage)
+            {
+                case Language.Chinese: return "自动 (跟随 Unity)";
+                case Language.Japanese: return "自動 (Unity に従う)";
+                default: return "Auto (Unity)";
+            }
+        }
+
         /// <summary>言語切替ポップアップを描画</summary>
         public static void DrawLanguageSelector(float width = 210f, params GUILayoutOption[] extraOptions)
         {
-            var languages = new[] { Language.Japanese, Language.English, Language.Chinese };
-            var names = new string[languages.Length];
-            for (int i = 0; i < languages.Length; i++)
-            {
-                names[i] = GetLanguageDisplayName(languages[i]);
-            }
+            var modes = new[] { LanguageMode.Auto, LanguageMode.Chinese, LanguageMode.Japanese, LanguageMode.English };
+            var names = new[] { GetAutoModeDisplayName(), "中文", "日本語", "English" };
 
-            var currentIndex = System.Array.IndexOf(languages, currentLanguage);
+            var currentMode = CurrentLanguageMode;
+            var currentIndex = System.Array.IndexOf(modes, currentMode);
             if (currentIndex < 0) currentIndex = 0;
 
             var options = new List<GUILayoutOption>(extraOptions ?? new GUILayoutOption[0]);
             if (width > 0f) options.Add(GUILayout.Width(width));
 
             var newIndex = EditorGUILayout.Popup(currentIndex, names, options.ToArray());
-            if (newIndex != currentIndex && newIndex >= 0 && newIndex < languages.Length)
+            if (newIndex != currentIndex && newIndex >= 0 && newIndex < modes.Length)
             {
-                CurrentLanguage = languages[newIndex];
+                CurrentLanguageMode = modes[newIndex];
             }
         }
 
@@ -1137,7 +1194,7 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
         /// <summary>日/英/中の三語ローカライズ（zh 未指定時は英語へフォールバック）</summary>
         public static string L(string ja, string en, string zh = null)
         {
-            switch (currentLanguage)
+            switch (CurrentLanguage)
             {
                 case Language.Chinese:
                     return string.IsNullOrEmpty(zh) ? en : zh;
@@ -1152,7 +1209,7 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool
         {
             if (texts.TryGetValue(key, out var dict))
             {
-                if (dict.TryGetValue(currentLanguage, out var text) && !string.IsNullOrEmpty(text))
+                if (dict.TryGetValue(CurrentLanguage, out var text) && !string.IsNullOrEmpty(text))
                 {
                     return text;
                 }

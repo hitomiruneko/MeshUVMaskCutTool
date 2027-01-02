@@ -2,6 +2,15 @@
 
 All notable changes to **MeshUVMaskCutTool** are documented in this file.
 
+## [1.1.1] - 2027-01-02
+
+### Changed
+- **Unity Editor Language Auto-Follow**: Default editor UI language now automatically follows the active Unity Editor language (`LocalizationDatabase.currentEditorLanguage`, falling back to `Application.systemLanguage`), while still supporting manual override (`中文` / `日本語` / `English`, persisted via `MeshUVMaskCutTool_LanguageMode`).
+- **Trilingual Documentation**: Split documentation into full-parity Chinese (`README.md`), Japanese (`README.ja.md`), and English (`README.en.md`) with per-language UI screenshots.
+
+### Fixed
+- **Multilingual IMGUI Width Clipping**: Fixed `MeshListPanel` collapse button (`折りたたむ` / `Collapse`) clipping under Japanese/English UI and widened the header language dropdown for `Auto (Unity)` labels.
+
 ## [1.1.0] - 2026-12-26
 
 ### Added

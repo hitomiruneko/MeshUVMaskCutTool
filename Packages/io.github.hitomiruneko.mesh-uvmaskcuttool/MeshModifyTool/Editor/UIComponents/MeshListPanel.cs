@@ -211,7 +211,7 @@ namespace HitomiRuneko.MeshUVMaskCutTool.MeshModifyTool.UIComponents
             }
 
             string toggleLabel = isExpanded ? Localization.Get("mesh_list_collapse") : Localization.Get("mesh_list_expand");
-            if (GUILayout.Button(toggleLabel, EditorStyles.miniButton, GUILayout.Width(54f), GUILayout.Height(20f)))
+            if (GUILayout.Button(toggleLabel, EditorStyles.miniButton, GUILayout.MinWidth(54f), GUILayout.ExpandWidth(false), GUILayout.Height(20f)))
             {
                 isExpanded = !isExpanded;
             }
